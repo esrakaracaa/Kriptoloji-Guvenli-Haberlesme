@@ -1,11 +1,17 @@
+import javax.crypto.*;
+import javax.crypto.interfaces.DHPublicKey;
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.io.*;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.*;
+import java.security.spec.*;
+import java.util.Arrays;
 
 public class ClientGUI extends JFrame {
     private JTextField ipField;
@@ -22,10 +28,12 @@ public class ClientGUI extends JFrame {
     private DataInputStream in;
     private DataOutputStream out;
     private boolean connected = false;
+    private boolean secureMode = false;
+    private byte[] aesKey = null;
 
     public ClientGUI() {
         setTitle("Güvenli Haberleşme İstemcisi");
-        setSize(680, 500);
+        setSize(820, 520);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout(8, 8));
@@ -42,9 +50,12 @@ public class ClientGUI extends JFrame {
 
         topPanel.add(new JLabel("Anahtar:"));
         keyExchangeBox = new JComboBox<>(new String[]{
-                "RSA-2048", "Diffie-Hellman 2048", "ECC (ECDH)", "Kyber (ML-KEM-768)"
+                Protocol.METHOD_RSA,
+                Protocol.METHOD_DH,
+                Protocol.METHOD_ECDH,
+                Protocol.METHOD_KYBER
         });
-        keyExchangeBox.setEnabled(false); // Güvensiz modda pasif
+        keyExchangeBox.setEnabled(false);
         topPanel.add(keyExchangeBox);
 
         connectButton = new JButton("Bağlan");
@@ -80,11 +91,8 @@ public class ClientGUI extends JFrame {
 
         add(bottomPanel, BorderLayout.SOUTH);
 
-        // OLAYLAR (Listeners)
-        modeBox.addActionListener(e -> {
-            boolean guvenli = modeBox.getSelectedIndex() == 1;
-            keyExchangeBox.setEnabled(guvenli);
-        });
+        // OLAYLAR
+        modeBox.addActionListener(e -> keyExchangeBox.setEnabled(modeBox.getSelectedIndex() == 1));
 
         connectButton.addActionListener(e -> {
             if (!connected) {
@@ -95,40 +103,125 @@ public class ClientGUI extends JFrame {
         });
 
         sendButton.addActionListener(e -> metinGonder());
-        messageField.addActionListener(e -> metinGonder()); // Enter ile gönderme
+        messageField.addActionListener(e -> metinGonder());
         pdfButton.addActionListener(e -> pdfSecVeGonder());
     }
 
     private void sunucuyaBaglan() {
         String ip = ipField.getText().trim();
-        String secilenMod = (String) modeBox.getSelectedItem();
+        secureMode = (modeBox.getSelectedIndex() == 1);
         String secilenYontem = (String) keyExchangeBox.getSelectedItem();
 
-        try {
-            socket = new Socket(ip, Protocol.PORT);
-            in = new DataInputStream(socket.getInputStream());
-            out = new DataOutputStream(socket.getOutputStream());
-            connected = true;
+        connectButton.setEnabled(false);
+        ekranaYaz("[Sistem]: Sunucuya bağlanılıyor (" + ip + ":" + Protocol.PORT + ")...");
 
-            ekranaYaz("[Sistem]: Sunucuya bağlanıldı (" + ip + ":" + Protocol.PORT + ")");
-            ekranaYaz("[Sistem]: Seçilen Mod -> " + secilenMod +
-                    (modeBox.getSelectedIndex() == 1 ? " | Yöntem: " + secilenYontem + " (Entegrasyon bekleniyor)" : ""));
+        new Thread(() -> {
+            try {
+                socket = new Socket(ip, Protocol.PORT);
+                in = new DataInputStream(socket.getInputStream());
+                out = new DataOutputStream(socket.getOutputStream());
 
-            connectButton.setText("Bağlantıyı Kes");
-            ipField.setEnabled(false);
-            modeBox.setEnabled(false);
-            keyExchangeBox.setEnabled(false);
-            messageField.setEnabled(true);
-            sendButton.setEnabled(true);
-            pdfButton.setEnabled(true);
+                if (secureMode) {
+                    ekranaYaz("[Sistem]: Güvenli mod el sıkışması başlıyor -> " + secilenYontem);
+                    long baslangic = System.nanoTime();
+                    aesKey = istemciHandshake(secilenYontem);
+                    double sureMs = (System.nanoTime() - baslangic) / 1_000_000.0;
+                    ekranaYaz(String.format("[Sistem]: Handshake tamamlandı! (%s | %.2f ms | AES-128 aktif)", secilenYontem, sureMs));
+                } else {
+                    aesKey = null;
+                    ekranaYaz("[Sistem]: Güvensiz modda bağlanıldı (Şifreleme kapalı).");
+                }
 
-            Thread dinleyici = new Thread(this::sunucuyuDinle);
-            dinleyici.setDaemon(true);
-            dinleyici.start();
+                connected = true;
 
-        } catch (IOException ex) {
-            ekranaYaz("[Hata]: Sunucuya bağlanılamadı -> " + ex.getMessage());
+                SwingUtilities.invokeLater(() -> {
+                    connectButton.setText("Bağlantıyı Kes");
+                    connectButton.setEnabled(true);
+                    ipField.setEnabled(false);
+                    modeBox.setEnabled(false);
+                    keyExchangeBox.setEnabled(false);
+                    messageField.setEnabled(true);
+                    sendButton.setEnabled(true);
+                    pdfButton.setEnabled(true);
+                });
+
+                Thread dinleyici = new Thread(this::sunucuyuDinle);
+                dinleyici.setDaemon(true);
+                dinleyici.start();
+
+            } catch (Exception ex) {
+                ekranaYaz("[Hata]: Bağlantı / Handshake başarısız -> " + ex.getMessage());
+                SwingUtilities.invokeLater(() -> {
+                    connectButton.setEnabled(true);
+                    arayuzuSifirla();
+                });
+            }
+        }).start();
+    }
+
+    private byte[] istemciHandshake(String yontem) throws Exception {
+        out.writeUTF(Protocol.TYPE_HELLO);
+        out.writeUTF(Protocol.MODE_SECURE);
+        out.writeUTF(yontem);
+        out.flush();
+
+        byte[] serverPubBytes = Protocol.readBytes(in);
+        byte[] derivedKey;
+
+        if (Protocol.METHOD_RSA.equals(yontem)) {
+            KeyFactory kf = KeyFactory.getInstance("RSA");
+            PublicKey serverPub = kf.generatePublic(new X509EncodedKeySpec(serverPubBytes));
+            derivedKey = new byte[16];
+            new SecureRandom().nextBytes(derivedKey);
+
+            Cipher cipher = Cipher.getInstance(Protocol.RSA_TRANSFORMATION);
+            cipher.init(Cipher.ENCRYPT_MODE, serverPub);
+            Protocol.sendBytes(out, cipher.doFinal(derivedKey));
+
+        } else if (Protocol.METHOD_DH.equals(yontem)) {
+            KeyFactory kf = KeyFactory.getInstance("DH");
+            DHPublicKey serverPub = (DHPublicKey) kf.generatePublic(new X509EncodedKeySpec(serverPubBytes));
+            KeyPairGenerator kpg = KeyPairGenerator.getInstance("DH");
+            kpg.initialize(serverPub.getParams());
+            KeyPair kp = kpg.generateKeyPair();
+
+            Protocol.sendBytes(out, kp.getPublic().getEncoded());
+            KeyAgreement ka = KeyAgreement.getInstance("DH");
+            ka.init(kp.getPrivate());
+            ka.doPhase(serverPub, true);
+            derivedKey = ServerCrypto.deriveAes128Key(ka.generateSecret());
+
+        } else if (Protocol.METHOD_ECDH.equals(yontem)) {
+            KeyFactory kf = KeyFactory.getInstance("EC");
+            PublicKey serverPub = kf.generatePublic(new X509EncodedKeySpec(serverPubBytes));
+            KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
+            kpg.initialize(new ECGenParameterSpec("secp256r1"));
+            KeyPair kp = kpg.generateKeyPair();
+
+            Protocol.sendBytes(out, kp.getPublic().getEncoded());
+            KeyAgreement ka = KeyAgreement.getInstance("ECDH");
+            ka.init(kp.getPrivate());
+            ka.doPhase(serverPub, true);
+            derivedKey = ServerCrypto.deriveAes128Key(ka.generateSecret());
+
+        } else {
+            // ML-KEM-768 (Kyber)
+            KeyFactory kf = KeyFactory.getInstance("ML-KEM");
+            PublicKey serverPub = kf.generatePublic(new X509EncodedKeySpec(serverPubBytes));
+            KEM kem = KEM.getInstance("ML-KEM");
+            KEM.Encapsulator enc = kem.newEncapsulator(serverPub);
+            KEM.Encapsulated res = enc.encapsulate();
+
+            Protocol.sendBytes(out, res.encapsulation());
+            derivedKey = ServerCrypto.deriveAes128Key(res.key().getEncoded());
         }
+
+        String okTip = in.readUTF();
+        String okMesaj = in.readUTF();
+        if (!Protocol.TYPE_HANDSHAKE_OK.equals(okTip)) {
+            throw new IOException("Handshake reddedildi: " + okMesaj);
+        }
+        return derivedKey;
     }
 
     private void sunucuyuDinle() {
@@ -140,19 +233,32 @@ public class ClientGUI extends JFrame {
                     String mesaj = in.readUTF();
                     ekranaYaz("[Karşı Taraf]: " + mesaj);
 
+                } else if (Protocol.TYPE_ENC_TEXT.equals(tip)) {
+                    byte[] gelenIv = Protocol.readBytes(in);
+                    byte[] gelenEnc = Protocol.readBytes(in);
+                    String cozulen = new String(ServerCrypto.decryptAes(gelenEnc, aesKey, gelenIv), StandardCharsets.UTF_8);
+                    ekranaYaz("[Karşı Taraf (Şifreli)]: " + cozulen);
+
                 } else if (Protocol.TYPE_PDF.equals(tip)) {
-                    pdfAl();
+                    pdfAlPlain();
+
+                } else if (Protocol.TYPE_ENC_PDF.equals(tip)) {
+                    pdfAlSecure();
 
                 } else if (Protocol.TYPE_ACK.equals(tip)) {
                     String onay = in.readUTF();
                     ekranaYaz("[Sunucu Onayı]: " + onay);
 
+                } else if (Protocol.TYPE_ERROR.equals(tip)) {
+                    String hata = in.readUTF();
+                    ekranaYaz("[Sunucu Hatası]: " + hata);
+
                 } else if (Protocol.TYPE_EXIT.equals(tip)) {
-                    ekranaYaz("[Sistem]: Karşı taraf veya sunucu bağlantıyı sonlandırdı.");
+                    ekranaYaz("[Sistem]: Bağlantı sonlandırıldı.");
                     break;
                 }
             }
-        } catch (IOException ex) {
+        } catch (Exception ex) {
             if (connected) {
                 ekranaYaz("[Sistem]: Sunucu bağlantısı koptu.");
             }
@@ -166,13 +272,22 @@ public class ClientGUI extends JFrame {
         if (metin.isEmpty() || !connected) return;
 
         try {
-            out.writeUTF(Protocol.TYPE_TEXT);
-            out.writeUTF(metin);
-            out.flush();
-
-            ekranaYaz("[Ben]: " + metin);
+            synchronized (out) {
+                if (secureMode) {
+                    byte[] iv = ServerCrypto.generateIv();
+                    byte[] encMsg = ServerCrypto.encryptAes(metin.getBytes(StandardCharsets.UTF_8), aesKey, iv);
+                    out.writeUTF(Protocol.TYPE_ENC_TEXT);
+                    Protocol.sendBytes(out, iv);
+                    Protocol.sendBytes(out, encMsg);
+                } else {
+                    out.writeUTF(Protocol.TYPE_TEXT);
+                    out.writeUTF(metin);
+                    out.flush();
+                }
+            }
+            ekranaYaz((secureMode ? "[Ben (Şifreli)]: " : "[Ben]: ") + metin);
             messageField.setText("");
-        } catch (IOException ex) {
+        } catch (Exception ex) {
             ekranaYaz("[Hata]: Mesaj gönderilemedi -> " + ex.getMessage());
         }
     }
@@ -192,30 +307,49 @@ public class ClientGUI extends JFrame {
                 return;
             }
 
-            // Arayüz donmasın diye dosya gönderimini ayrı thread'de yap
             new Thread(() -> {
                 try (FileInputStream fis = new FileInputStream(dosya)) {
                     synchronized (out) {
-                        out.writeUTF(Protocol.TYPE_PDF);
-                        out.writeUTF(dosya.getName());
-                        out.writeLong(dosya.length());
+                        if (secureMode) {
+                            out.writeUTF(Protocol.TYPE_ENC_PDF);
+                            out.writeUTF(dosya.getName());
 
-                        byte[] buffer = new byte[Protocol.BUFFER_SIZE];
-                        int okunan;
-                        while ((okunan = fis.read(buffer)) != -1) {
-                            out.write(buffer, 0, okunan);
+                            byte[] buffer = new byte[Protocol.BUFFER_SIZE];
+                            int okunan;
+                            while ((okunan = fis.read(buffer)) != -1) {
+                                byte[] parca = (okunan == buffer.length) ? buffer : Arrays.copyOf(buffer, okunan);
+                                byte[] iv = ServerCrypto.generateIv();
+                                byte[] encParca = ServerCrypto.encryptAes(parca, aesKey, iv);
+
+                                out.writeInt(1);
+                                Protocol.sendBytes(out, iv);
+                                Protocol.sendBytes(out, encParca);
+                            }
+                            out.writeInt(0);
+                            out.flush();
+                        } else {
+                            out.writeUTF(Protocol.TYPE_PDF);
+                            out.writeUTF(dosya.getName());
+                            out.writeLong(dosya.length());
+
+                            byte[] buffer = new byte[Protocol.BUFFER_SIZE];
+                            int okunan;
+                            while ((okunan = fis.read(buffer)) != -1) {
+                                out.write(buffer, 0, okunan);
+                            }
+                            out.flush();
                         }
-                        out.flush();
                     }
-                    ekranaYaz("[PDF Gönderildi]: " + dosya.getName() + " (" + dosya.length() + " byte)");
-                } catch (IOException ex) {
+                    ekranaYaz((secureMode ? "[PDF Gönderildi (Şifreli)]: " : "[PDF Gönderildi]: ")
+                            + dosya.getName() + " (" + dosya.length() + " byte)");
+                } catch (Exception ex) {
                     ekranaYaz("[Hata]: PDF gönderilemedi -> " + ex.getMessage());
                 }
             }).start();
         }
     }
 
-    private void pdfAl() throws IOException {
+    private void pdfAlPlain() throws IOException {
         String dosyaAdi = in.readUTF();
         long dosyaBoyutu = in.readLong();
 
@@ -234,8 +368,25 @@ public class ClientGUI extends JFrame {
                 kalan -= okunan;
             }
         }
-
         ekranaYaz("[PDF Alındı]: " + dosyaAdi + " -> " + hedefDosya.toAbsolutePath());
+    }
+
+    private void pdfAlSecure() throws Exception {
+        String dosyaAdi = in.readUTF();
+
+        Path klasor = Paths.get("gelen_dosyalar");
+        Files.createDirectories(klasor);
+        Path hedefDosya = klasor.resolve("sifreli_" + dosyaAdi);
+
+        try (FileOutputStream fos = new FileOutputStream(hedefDosya.toFile())) {
+            while (in.readInt() != 0) {
+                byte[] cIv = Protocol.readBytes(in);
+                byte[] cEnc = Protocol.readBytes(in);
+                byte[] cozulenParca = ServerCrypto.decryptAes(cEnc, aesKey, cIv);
+                fos.write(cozulenParca);
+            }
+        }
+        ekranaYaz("[PDF Alındı (Şifreli)]: " + dosyaAdi + " -> " + hedefDosya.toAbsolutePath());
     }
 
     private void baglantiyiKapat() {
@@ -257,7 +408,9 @@ public class ClientGUI extends JFrame {
 
     private void arayuzuSifirla() {
         connected = false;
+        aesKey = null;
         connectButton.setText("Bağlan");
+        connectButton.setEnabled(true);
         ipField.setEnabled(true);
         modeBox.setEnabled(true);
         keyExchangeBox.setEnabled(modeBox.getSelectedIndex() == 1);
