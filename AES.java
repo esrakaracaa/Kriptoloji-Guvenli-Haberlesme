@@ -15,40 +15,40 @@ public class AES {
         this.sessionKey = sessionKey;
     }
 
-    public void setEncryptionEnabled(boolean encryptionEnabled) {
-        this.encryptionEnabled = encryptionEnabled;
-    }
-
     public boolean isEncryptionEnabled() {
         return encryptionEnabled;
     }
 
-    public void setSessionKey(byte[] sessionKey) {
-        this.sessionKey = sessionKey;
+    public void setEncryptionEnabled(boolean encryptionEnabled) {
+        this.encryptionEnabled = encryptionEnabled;
     }
 
     public byte[] getSessionKey() {
         return sessionKey;
     }
 
-    public byte[] encrypt(byte[] plainData) {
-        if (plainData == null) {
-            return new byte[0];
-        }
-        if (!encryptionEnabled) {
-            return plainData.clone();
-        }
-        return plainData.clone();
+    public void setSessionKey(byte[] sessionKey) {
+        this.sessionKey = sessionKey;
     }
 
-    public byte[] decrypt(byte[] cipherOrPlainData) {
-        if (cipherOrPlainData == null) {
+    public byte[] encrypt(byte[] data) {
+        if (data == null) {
             return new byte[0];
         }
         if (!encryptionEnabled) {
-            return cipherOrPlainData.clone();
+            return data.clone();
         }
-        return cipherOrPlainData.clone();
+        return data.clone();
+    }
+
+    public byte[] decrypt(byte[] data) {
+        if (data == null) {
+            return new byte[0];
+        }
+        if (!encryptionEnabled) {
+            return data.clone();
+        }
+        return data.clone();
     }
 
     public byte[] textToBytes(String text) {
