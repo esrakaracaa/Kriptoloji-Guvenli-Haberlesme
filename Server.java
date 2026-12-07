@@ -2,56 +2,144 @@ import java.io.*;
 import java.net.*;
 
 public class Server {
+    public static final String DOSYA_KLASORU = "sunucu_dosyalar";
+
     public static void main(String[] args) {
-        try (ServerSocket serverSocket = new ServerSocket(5000)) {
-            System.out.println("Sunucu başlatıldı. İstemciler bekleniyor...");
+        // Gelen pdf dosyalari icin klasor olustur
+        File klasor = new File(DOSYA_KLASORU);
+        if (!klasor.exists()) {
+            klasor.mkdirs();
+        }
 
-            // 1. İstemci bağlantısını kabul et
+        try (ServerSocket serverSocket = new ServerSocket(Protocol.PORT)) {
+            System.out.println("Sunucu baslatildi (Port: " + Protocol.PORT + "). Istemciler bekleniyor...");
+
+            // 1. ve 2. istemci baglantilarini kabul et
             Socket client1 = serverSocket.accept();
-            System.out.println("1. İstemci bağlandı!");
+            System.out.println("Client-1 baglandi -> IP: " + client1.getInetAddress().getHostAddress());
 
-            // 2. İstemci bağlantısını kabul et
             Socket client2 = serverSocket.accept();
-            System.out.println("2. İstemci bağlandı!");
+            System.out.println("Client-2 baglandi -> IP: " + client2.getInetAddress().getHostAddress());
 
-            System.out.println("Her iki istemci de bağlandı. Mesajlaşma başlatılıyor (Güvensiz Mod - Düz Metin)...");
+            System.out.println("Iki istemci de baglandi. Guvensiz mod (Metin + PDF) aktif.");
 
-            // Client 1'den gelenleri Client 2'ye yönlendiren thread
-            new Thread(new ClientHandler(client1, client2)).start();
-            
-            // Client 2'den gelenleri Client 1'e yönlendiren thread
-            new Thread(new ClientHandler(client2, client1)).start();
+            // Metin ve byte aktarimi icin streamleri ac
+            DataInputStream in1 = new DataInputStream(client1.getInputStream());
+            DataOutputStream out1 = new DataOutputStream(client1.getOutputStream());
+
+            DataInputStream in2 = new DataInputStream(client2.getInputStream());
+            DataOutputStream out2 = new DataOutputStream(client2.getOutputStream());
+
+            // Her istemciyi ayri thread ile dinle
+            new Thread(new ClientHandler(in1, out1, out2, "Client-1", "Client-2")).start();
+            new Thread(new ClientHandler(in2, out2, out1, "Client-2", "Client-1")).start();
 
         } catch (IOException e) {
-            e.printStackTrace();
+            System.out.println("Sunucu hatasi: " + e.getMessage());
         }
     }
 }
 
-// İstemciler arası mesaj yönlendirmesini sağlayan sınıf
 class ClientHandler implements Runnable {
-    private Socket sender;
-    private Socket receiver;
+    private final DataInputStream senderIn;
+    private final DataOutputStream senderOut;
+    private final DataOutputStream receiverOut;
+    private final String senderName;
+    private final String receiverName;
 
-    public ClientHandler(Socket sender, Socket receiver) {
-        this.sender = sender;
-        this.receiver = receiver;
+    public ClientHandler(DataInputStream senderIn, DataOutputStream senderOut,
+                         DataOutputStream receiverOut, String senderName, String receiverName) {
+        this.senderIn = senderIn;
+        this.senderOut = senderOut;
+        this.receiverOut = receiverOut;
+        this.senderName = senderName;
+        this.receiverName = receiverName;
     }
 
     @Override
     public void run() {
         try {
-            BufferedReader in = new BufferedReader(new InputStreamReader(sender.getInputStream()));
-            PrintWriter out = new PrintWriter(receiver.getOutputStream(), true);
-            
-            String message;
-            // Gönderenden mesaj geldikçe alıcıya ilet
-            while ((message = in.readLine()) != null) {
-                System.out.println("Sunucu üzerinden geçen mesaj: " + message); // Hoca bunu terminalde görmek isteyecektir
-                out.println(message);
+            // Gelen mesaj tipine gore islem yap
+            while (true) {
+                String mesajTipi = senderIn.readUTF();
+
+                if (Protocol.TYPE_TEXT.equals(mesajTipi)) {
+                    metinIsle();
+                } else if (Protocol.TYPE_PDF.equals(mesajTipi)) {
+                    pdfIsle();
+                } else if (Protocol.TYPE_EXIT.equals(mesajTipi)) {
+                    System.out.println(senderName + " baglantiyi kapatti.");
+                    break;
+                } else {
+                    System.out.println(senderName + " bilinmeyen tip gonderdi: " + mesajTipi);
+                }
             }
+        } catch (EOFException e) {
+            System.out.println(senderName + " baglantisi sonlandi.");
         } catch (IOException e) {
-            System.out.println("Bağlantı koptu.");
+            System.out.println(senderName + " baglantisi koptu: " + e.getMessage());
+        }
+    }
+
+    private void metinIsle() throws IOException {
+        String mesaj = senderIn.readUTF();
+        System.out.println("[" + senderName + " -> " + receiverName + "] Metin: " + mesaj);
+
+        // Metni aliciya ilet
+        synchronized (receiverOut) {
+            receiverOut.writeUTF(Protocol.TYPE_TEXT);
+            receiverOut.writeUTF(mesaj);
+            receiverOut.flush();
+        }
+
+        // Gonderene onay don
+        ackGonder("Metin iletildi");
+    }
+
+    private void pdfIsle() throws IOException {
+        String gelenAd = senderIn.readUTF();
+        long dosyaBoyutu = senderIn.readLong();
+
+        // Dosya yolunu temizle, sadece adini al
+        String temizAd = new File(gelenAd).getName();
+        File kayitDosyasi = new File(Server.DOSYA_KLASORU, System.currentTimeMillis() + "_" + temizAd);
+
+        System.out.println("[" + senderName + " -> " + receiverName + "] PDF aliniyor: "
+                + temizAd + " (" + dosyaBoyutu + " byte)");
+
+        // Dosyayi sunucuya kaydet ve aliciya parca parca aktar
+        synchronized (receiverOut) {
+            receiverOut.writeUTF(Protocol.TYPE_PDF);
+            receiverOut.writeUTF(temizAd);
+            receiverOut.writeLong(dosyaBoyutu);
+
+            try (FileOutputStream fos = new FileOutputStream(kayitDosyasi)) {
+                byte[] buffer = new byte[Protocol.BUFFER_SIZE];
+                long kalan = dosyaBoyutu;
+
+                while (kalan > 0) {
+                    int okunacak = (int) Math.min(buffer.length, kalan);
+                    int okunan = senderIn.read(buffer, 0, okunacak);
+                    if (okunan == -1) {
+                        throw new EOFException("PDF aktarimi yarida kesildi");
+                    }
+                    fos.write(buffer, 0, okunan);
+                    receiverOut.write(buffer, 0, okunan);
+                    kalan -= okunan;
+                }
+                receiverOut.flush();
+            }
+        }
+
+        System.out.println("PDF sunucuya kaydedildi: " + kayitDosyasi.getPath());
+        ackGonder("PDF iletildi: " + temizAd);
+    }
+
+    private void ackGonder(String bilgi) throws IOException {
+        synchronized (senderOut) {
+            senderOut.writeUTF(Protocol.TYPE_ACK);
+            senderOut.writeUTF(bilgi);
+            senderOut.flush();
         }
     }
 }
