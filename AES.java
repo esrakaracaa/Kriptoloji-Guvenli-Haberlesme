@@ -12,7 +12,7 @@ public class AES {
 
     public AES(boolean encryptionEnabled, byte[] sessionKey) {
         this.encryptionEnabled = encryptionEnabled;
-        this.sessionKey = sessionKey;
+        this.sessionKey = (sessionKey == null) ? null : sessionKey.clone();
     }
 
     public boolean isEncryptionEnabled() {
@@ -24,18 +24,18 @@ public class AES {
     }
 
     public byte[] getSessionKey() {
-        return sessionKey;
+        return (sessionKey == null) ? null : sessionKey.clone();
     }
 
     public void setSessionKey(byte[] sessionKey) {
-        this.sessionKey = sessionKey;
+        this.sessionKey = (sessionKey == null) ? null : sessionKey.clone();
     }
 
     public byte[] encrypt(byte[] data) {
         if (data == null) {
             return new byte[0];
         }
-        if (!encryptionEnabled) {
+        if (!encryptionEnabled || sessionKey == null) {
             return data.clone();
         }
         return data.clone();
@@ -45,23 +45,17 @@ public class AES {
         if (data == null) {
             return new byte[0];
         }
-        if (!encryptionEnabled) {
+        if (!encryptionEnabled || sessionKey == null) {
             return data.clone();
         }
         return data.clone();
     }
 
     public byte[] textToBytes(String text) {
-        if (text == null) {
-            return new byte[0];
-        }
-        return text.getBytes(StandardCharsets.UTF_8);
+        return (text == null) ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
     }
 
     public String bytesToText(byte[] data) {
-        if (data == null) {
-            return "";
-        }
-        return new String(data, StandardCharsets.UTF_8);
+        return (data == null) ? "" : new String(data, StandardCharsets.UTF_8);
     }
 }

@@ -18,16 +18,17 @@ public class KeyExchange {
         return method;
     }
 
+    public boolean isPlainMode() {
+        return method == Method.NONE;
+    }
+
     public byte[] generateSessionKey() {
         switch (method) {
             case NONE:
                 return null;
             case RSA_2048:
-                return new byte[16];
             case DH_2048:
-                return new byte[16];
             case ECC_ECDH:
-                return new byte[16];
             case KYBER_ML_KEM_768:
                 return new byte[16];
             default:
