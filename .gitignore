@@ -25,3 +25,5 @@ replay_pid*
 
 *.class
 sunucu_dosyalar/
+
+olcum_loglari.csv
