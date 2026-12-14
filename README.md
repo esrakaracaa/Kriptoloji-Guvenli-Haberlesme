@@ -1,32 +1,76 @@
-## Proje Özeti
-Bu proje, Karadeniz Teknik Üniversitesi Of Teknoloji Fakültesi Yazılım Mühendisliği Kriptoloji dersi kapsamında geliştirilen **Sunucu-İstemci tabanlı Güvenli Haberleşme** Java masaüstü uygulamasıdır.
+# Sunucu–İstemci Güvenli Haberleşme Projesi
 
-- **Güvensiz Mod (`PLAIN`):** Metin mesajları ve PDF dosyaları şifrelenmeden iletilir; Wireshark üzerinde içerik açıkça gözlemlenir.
-- **Güvenli Mod (`SECURE`):** İstemci ile sunucu arasında seçilen anahtar dağıtım yöntemiyle (**RSA-2048**, **Diffie-Hellman 2048**, **ECC / ECDH**, **Kyber / ML-KEM-768**) 128-bit AES oturum anahtarı paylaşılır. Metin ve PDF parçaları bu anahtarla AES-128 ile şifrelenerek gönderilir; sunucu veriyi çözer (metni ekrana yazar, PDF'i kaydeder) ve diğer istemcinin kendi anahtarıyla yeniden şifreleyerek iletir.
+**Karadeniz Teknik Üniversitesi — Of Teknoloji Fakültesi — Yazılım Mühendisliği Bölümü**  
+**Ders:** Kriptoloji (2026–2027)  
+**Öğretim Üyesi:** Dr. Hakan Aydın  
+
+**Grup Üyeleri:**
+- Esra Karaca — 445849
+- Sudenaz Koçak — 445900
+- Zülal Çakır — 445871
+
+---
+
+## Proje Özeti
+Bu proje, merkezi bir sunucu üzerinden iki istemcinin metin mesajı ve PDF dosyası paylaşabildiği, **güvensiz** ve **güvenli** çalışma modlarını destekleyen Java masaüstü uygulamasıdır. İstemciler birbirine doğrudan bağlanmaz; tüm trafik sunucu üzerinden yönlendirilir.
+
+- **Güvensiz Mod (`PLAIN`):** Metin mesajları ve PDF dosyaları şifrelenmeden iletilir; Wireshark üzerinde içerik açıkça okunur.
+- **Güvenli Mod (`SECURE`):** Her istemci ile sunucu arasında seçilen anahtar dağıtım yöntemiyle (**RSA-2048**, **Diffie-Hellman 2048**, **ECC / ECDH**, **Kyber / ML-KEM-768**) bağımsız bir 128-bit AES oturum anahtarı paylaşılır. Metin ve PDF parçaları kütüphanesiz kodlanan manuel **AES-128** ile şifrelenerek gönderilir; sunucu veriyi çözer (metni ekrana yazar, PDF'i kaydeder) ve diğer istemcinin kendi anahtarıyla yeniden şifreleyerek iletir.
+
+---
+
+## Proje Dosya Yapısı
+```text
+Kriptoloji-Guvenli-Haberlesme/
+├── Protocol.java                  # Protokol komutları ve 4-byte uzunluk önekli çerçeveleme
+├── Server.java                    # TCP 5000 sunucusu, istemci eşleştirme ve yönlendirme
+├── ServerCrypto.java              # Sunucu tarafı anahtar değişimi ve ölçüm loglama
+├── Client.java                    # Konsol tabanlı istemci uygulaması
+├── ClientGUI.java                 # Java Swing masaüstü istemci arayüzü
+├── KeyExchange.java               # RSA-2048, DH-2048, ECDH ve ML-KEM-768 (Kyber) implementasyonu
+├── AES.java                       # Kütüphanesiz sıfırdan kodlanan manuel AES-128
+├── CryptoBenchmarkAndVerify.java  # Manuel vs. kütüphaneli AES doğrulaması ve 10 ölçüm ortalaması
+├── PlainRelayTest.java            # Güvensiz mod otomatik yönlendirme testi
+├── SecureRelayTest.java           # 4 anahtar yöntemiyle güvenli mod otomatik testi
+├── wireshark/                     # Sunucu ve istemci Wireshark (.pcapng) paket kayıtları
+│   ├── sunucu_guvensiz.pcapng
+│   ├── sunucu_guvenli_rsa.pcapng
+│   ├── istemci_guvensiz.pcapng
+│   ├── istemci_guvenli.pcapng
+│   ├── istemci2_güvensiz.pcapng
+│   └── istemci2_guvenli.pcapng
+└── README.md
+```
+
+---
 
 ## Görev Dağılımı
-| Üye | Sorumluluk Alanı | Ana Dosyalar |
-| :--- | :--- | :--- |
-| Esra Karaca | Sunucu + Protokol + Güvenli Yönlendirme | `Protocol.java`, `ServerCrypto.java`, `Server.java`, `SecureRelayTest.java` |
-| Sudenaz Koçak | İstemci Arayüzü + Metin ve PDF Gönderimi | `Client.java`, `ClientGUI.java`, `PlainRelayTest.java` |
-| Zülal Çakır | Anahtar Dağıtım Yöntemleri + Manuel AES + Benchmark | `AES.java`, `KeyExchange.java`, `CryptoBenchmarkAndVerify.java` |
+| Üye | Öğrenci No | Sorumluluk Alanı | Ana Dosyalar |
+| :--- | :---: | :--- | :--- |
+| **Esra Karaca** | 445849 | Sunucu + Protokol + Güvenli Yönlendirme + Sunucu Wireshark | `Protocol.java`, `ServerCrypto.java`, `Server.java`, `SecureRelayTest.java`, `wireshark/sunucu_*.pcapng` |
+| **Sudenaz Koçak** | 445900 | Masaüstü İstemci Arayüzü (Swing GUI) + Metin/PDF Gönderimi + İstemci Wireshark | `Client.java`, `ClientGUI.java`, `PlainRelayTest.java`, `wireshark/istemci_*.pcapng` |
+| **Zülal Çakır** | 445871 | Anahtar Dağıtım Yöntemleri + Manuel AES-128 + Benchmark + İstemci-2 Wireshark | `AES.java`, `KeyExchange.java`, `CryptoBenchmarkAndVerify.java`, `wireshark/istemci2_*.pcapng` |
 
-*(Wireshark paket yakalama analizleri ve teknik rapor grupça paylaşılmaktadır.)*
+*(Teknik PDF raporu ve paket analizleri grupça ortak olarak hazırlanmıştır.)*
+
+---
 
 ## Gereksinimler
-- **Java Development Kit (JDK):** JDK 24 veya üzeri (`ML-KEM-768` / Kyber desteği harici kütüphane gerektirmeden yerleşik gelir).
-- **Ağ Analizi:** Wireshark ve Npcap (Loopback desteği ile).
-- **Ağ Ayarı:** İki bilgisayar aynı yerel ağda (veya Radmin VPN gibi bir sanal ağda) olmalı ve sunucu bilgisayarında TCP `5000` portu gelen bağlantılara açık olmalıdır.
+- **Java Development Kit (JDK):** JDK 24 veya üzeri (`ML-KEM-768` / Kyber desteği harici `.jar` kütüphanesi gerektirmeden yerleşik olarak gelir).
+- **Ağ Analizi:** Wireshark ve Npcap.
+- **Ağ Ayarı:** Sunucu ve istemci bilgisayarları aynı yerel ağda (veya Radmin VPN gibi bir sanal ağda) olmalı ve sunucu bilgisayarında **TCP `5000`** portu gelen bağlantılara (Windows Güvenlik Duvarı Inbound Rule) açık olmalıdır.
+
+---
 
 ## Hangi Bilgisayarda Hangi Program Çalıştırılır?
-İstemciler birbirine doğrudan bağlanmaz; tüm trafik sunucu üzerinden akar.
-
 | Bilgisayar | Çalıştırılan Program | Görevi |
 | :--- | :--- | :--- |
-| **Bilgisayar 1 (Sunucu)** | `java Server` | TCP `5000` portunu dinler, açılışta kendi IPv4 adresini ekrana yazar, anahtar değişimini ve mesaj/PDF yönlendirmesini yapar, gelen PDF'leri `sunucu_dosyalar/` klasörüne kaydeder. |
-| **Bilgisayar 2 (İstemciler)** | `java ClientGUI` veya `java Client` (2 ayrı pencere) | Bilgisayar 1'in konsolda yazan IPv4 adresine ve `5000` portuna bağlanarak metin ve PDF gönderir/alır. |
+| **Bilgisayar 1 (Sunucu)** | `java Server` | TCP `5000` portunu dinler, anahtar değişimini ve mesaj/PDF yönlendirmesini yapar, gelen PDF'leri `sunucu_dosyalar/` klasörüne ve oturum ölçümlerini `olcum_loglari.csv` dosyasına kaydeder. |
+| **Bilgisayar 2 (veya 2 & 3 — İstemciler)** | `java ClientGUI` veya `java Client` (2 ayrı oturum) | Sunucu bilgisayarının yerel ağ / VPN IPv4 adresine ve `5000` portuna bağlanarak metin ve PDF gönderir/alır. |
 
 *(Tek bilgisayarda yerel test yapılırken sunucu adresi olarak `127.0.0.1` kullanılır.)*
+
+---
 
 ## Kurulum, Derleme ve Çalıştırma
 
@@ -37,6 +81,7 @@ cd Kriptoloji-Guvenli-Haberlesme
 ```
 
 ### 2. Derleme
+Harici bağımlılık olmadığı için tüm sınıflar tek komutla derlenir:
 ```bash
 javac *.java
 ```
@@ -45,47 +90,62 @@ javac *.java
 ```bash
 java Server
 ```
-Terminalde görünen `IP: x.x.x.x | Port: 5000` bilgisini not alın.
+Sunucu `5000` portunda 2 istemci beklemeye başlar. Birden fazla ağ bağdaştırıcısı (ör. VirtualBox sanal ağı) varsa istemcilere `ipconfig` çıktısındaki aktif **Wi-Fi** veya **Radmin VPN** IPv4 adresi verilmelidir.
 
 ### 4. Bilgisayar 2'de İstemcileri Başlatma
-İki ayrı terminalde masaüstü istemci arayüzünü (veya konsol istemcisini) çalıştırıp Bilgisayar 1'in IP adresine ve `5000` portuna bağlanın:
+Masaüstü arayüzü ile bağlanmak için iki ayrı pencerede (veya iki ayrı istemci bilgisayarında) şu komutu çalıştırın:
 ```bash
 java ClientGUI
 ```
+*(İsteğe bağlı olarak konsol istemcisi `java Client` ile de başlatılabilir.)*
 
-### 5. Otomatik Protokol Testi (4 Anahtar Yöntemi)
-Sunucu çalışırken ayrı bir terminalde RSA, DH, ECDH ve Kyber ile şifreli metin ve PDF aktarımını uçtan uca test etmek için:
+### 5. Otomatik Protokol Testleri (Güvensiz ve Güvenli Mod)
+Sunucu çalışırken ayrı bir terminalde uçtan uca yönlendirme testlerini çalıştırmak için:
 ```bash
+java PlainRelayTest
 java SecureRelayTest
 ```
-Ağ üzerinden yapılan oturum ölçümleri sunucu konsoluna ve `olcum_loglari.csv` dosyasına kaydedilir.
+Canlı soket oturumlarına ait süre ve paket boyutu ölçümleri sunucu konsoluna ve `olcum_loglari.csv` dosyasına yazılır.
 
-### 6. Manuel AES Doğrulaması ve 10 Ölçüm Benchmark Testi
-Kütüphanesiz kodlanan manuel AES-128 ile Java kütüphanesi (`javax.crypto`) çıktılarının aynı girdiyle karşılaştırmasını ve dört anahtar dağıtım yönteminin 10 ölçüm ortalamasını almak için:
+### 6. Manuel AES-128 Doğrulaması ve 10 Ölçüm Benchmark Testi
+Kütüphanesiz kodlanan `AES.java` ile Java kütüphanesi (`javax.crypto`) çıktılarının aynı girdiyle karşılaştırmasını ve dört anahtar dağıtım yönteminin 10 ölçüm ortalamasını almak için:
 ```bash
 java CryptoBenchmarkAndVerify
 ```
 
-**Örnek Benchmark Çıktısı (10 Ölçüm Ortalaması):**
+**Elde Edilen Benchmark Sonuçları (10 Ölçüm Ortalaması):**
 
 | Yöntem | Anahtar Üretme (ms) | Anahtar Değişimi (ms) | Paket Boyutu (byte) |
 | :--- | :---: | :---: | :---: |
-| RSA-2048 | 102.475 | 2.274 | 550 |
-| DH-2048 | 0.897 | 0.872 | 1113 |
-| ECC (ECDH) | 0.919 | 3.257 | 182 |
-| Kyber (ML-KEM-768) | 0.852 | 2.438 | 2294 |
+| **RSA-2048** | 102.475 | 2.274 | 550 |
+| **DH-2048** | 0.897 | 0.872 | 1113 |
+| **ECC (ECDH)** | 0.919 | 3.257 | 182 |
+| **Kyber (ML-KEM-768)** | 0.852 | 2.438 | 2294 |
 
-* **Manuel AES-128 Doğrulama Sonucu:** Aynı girdi, anahtar, çalışma modu, IV ve padding ile manuel AES ve kütüphaneli AES çıktıları birebir eşleşmektedir (`42FF03D9700E9F780A1EE8CA18358C6E`).
+*(Not: Canlı TCP soket oturumlarında 4-byte uzunluk öneki çerçevelemesi nedeniyle iki yönlü toplam paket boyutları +8 byte farkla 558, 1121, 190 ve 2302 byte olarak gözlemlenmektedir.)*
+
+- **Manuel AES-128 Doğrulama Sonucu:** Aynı düz metin, 128-bit anahtar, çalışma modu, IV ve padding ile manuel AES ve kütüphaneli AES çıktıları birebir eşleşmektedir (`Sifreli cikti birebir ayni mi: true`, `Cozulen metin ayni mi: true`, ilk 16 byte hex: `42FF03D9700E9F780A1EE8CA18358C6E`).
+
+---
 
 ## Haberleşme Protokolü Özeti
 1. **Oturum Başlatma (`HELLO`):** İstemci sırasıyla `HELLO`, çalışma modu (`PLAIN` veya `SECURE`) ve güvenli moddaysa yöntem adını (`RSA`, `DH`, `ECDH`, `KYBER`) gönderir.
 2. **Anahtar Değişimi:** Sunucu açık anahtarını gönderir; istemci yönteme göre şifreli AES anahtarını, açık değerini veya ML-KEM kapsülünü döner. Sunucu `HANDSHAKE_OK` ile oturumu onaylar.
 3. **Veri Aktarımı:**
-   - Güvensiz mod: `TEXT` (metin) ve `PDF` (dosya adı, boyut, byte verisi).
-   - Güvenli mod: `ENC_TEXT` (`IV` + şifreli veri) ve `ENC_PDF` (dosya adı + `1`/`0` işaretli parçalar halinde `IV` + şifreli blok).
-4. **Onay ve Kapanış:** Her iletim sonrası gönderene `ACK` döner; oturum `EXIT` ile kapatılır.
+   - **Güvensiz mod:** `TEXT` (düz metin) ve `PDF` (dosya adı, boyut, ham byte verisi).
+   - **Güvenli mod:** `ENC_TEXT` (`IV` + AES-128 şifreli veri) ve `ENC_PDF` (dosya adı + `1`/`0` devam/bitiş bayraklı parçalar halinde `IV` + şifreli blok).
+4. **Onay ve Kapanış:** Her iletim sonrası gönderene `ACK` döner; oturum `EXIT` ile sonlandırılır.
+
+---
 
 ## Wireshark Paket Analizi Kayıtları
-Ağ trafiği `tcp.port == 5000` filtresiyle ayıklanarak `wireshark/` klasörü altına kaydedilmiştir:
-- `wireshark/sunucu_guvensiz.pcapng`: Güvensiz modda düz metin ve protokol etiketlerinin açıkça okunduğu sunucu kaydı.
-- `wireshark/sunucu_guvenli_rsa.pcapng`: Güvenli modda (RSA ve DH oturumları) el sıkışma ve AES-128 ile şifrelenmiş veri trafiğini gösteren sunucu kaydı.
+Sunucu ve iki istemci bilgisayarından alınan `.pcapng` kayıtları `wireshark/` klasöründe yer almaktadır:
+
+| Dosya | Taraf | Mod ve İçerik |
+| :--- | :---: | :--- |
+| `wireshark/sunucu_guvensiz.pcapng` | Sunucu | Güvensiz mod (`PLAIN`) düz metin ve `ACK` trafiği (`tcp.port == 5000`) |
+| `wireshark/sunucu_guvenli_rsa.pcapng` | Sunucu | Güvenli mod (`SECURE`) RSA-2048 / DH-2048 el sıkışma ve AES-128 şifreli mesaj trafiği |
+| `wireshark/istemci_guvensiz.pcapng` | İstemci-1 | Güvensiz mod (`PLAIN`) istemci tarafı paket kaydı |
+| `wireshark/istemci_guvenli.pcapng` | İstemci-1 | Güvenli mod (`SECURE`) istemci tarafı şifreli trafik kaydı |
+| `wireshark/istemci2_güvensiz.pcapng` | İstemci-2 | Güvensiz mod (`PLAIN`) ikinci istemci paket kaydı |
+| `wireshark/istemci2_guvenli.pcapng` | İstemci-2 | Güvenli mod (`SECURE`) ikinci istemci şifreli trafik kaydı |
