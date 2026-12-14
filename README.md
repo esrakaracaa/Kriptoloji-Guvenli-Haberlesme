@@ -1,7 +1,7 @@
 # Sunucu–İstemci Güvenli Haberleşme Projesi
 
 **Karadeniz Teknik Üniversitesi — Of Teknoloji Fakültesi — Yazılım Mühendisliği Bölümü**  
-**Ders:** Kriptoloji (2026–2027)  
+**Ders:** Kriptoloji (2026–2027 Güz Dönemi)  
 **Öğretim Üyesi:** Dr. Hakan Aydın  
 
 **Grup Üyeleri:**
@@ -22,17 +22,18 @@ Bu proje, merkezi bir sunucu üzerinden iki istemcinin metin mesajı ve PDF dosy
 ## Proje Dosya Yapısı
 ```text
 Kriptoloji-Guvenli-Haberlesme/
-├── Protocol.java                  # Protokol komutları ve 4-byte uzunluk önekli çerçeveleme
-├── Server.java                    # TCP 5000 sunucusu, istemci eşleştirme ve yönlendirme
-├── ServerCrypto.java              # Sunucu tarafı anahtar değişimi ve ölçüm loglama
-├── Client.java                    # Konsol tabanlı istemci uygulaması
-├── ClientGUI.java                 # Java Swing masaüstü istemci arayüzü
-├── KeyExchange.java               # RSA-2048, DH-2048, ECDH ve ML-KEM-768 (Kyber) implementasyonu
-├── AES.java                       # Kütüphanesiz sıfırdan kodlanan manuel AES-128
-├── CryptoBenchmarkAndVerify.java  # Manuel vs. kütüphaneli AES doğrulaması ve 10 ölçüm ortalaması
-├── PlainRelayTest.java            # Güvensiz mod otomatik yönlendirme testi
-├── SecureRelayTest.java           # 4 anahtar yöntemiyle güvenli mod otomatik testi
-├── wireshark/                     # Sunucu ve istemci Wireshark (.pcapng) paket kayıtları
+├── Protocol.java                           # Protokol komutları ve 4-byte uzunluk önekli çerçeveleme
+├── Server.java                             # TCP 5000 sunucusu, istemci eşleştirme ve yönlendirme
+├── ServerCrypto.java                       # Sunucu tarafı anahtar değişimi ve ölçüm loglama
+├── Client.java                             # Konsol tabanlı istemci uygulaması
+├── ClientGUI.java                          # Java Swing masaüstü istemci arayüzü
+├── KeyExchange.java                        # RSA-2048, DH-2048, ECDH ve ML-KEM-768 (Kyber) implementasyonu
+├── AES.java                                # Kütüphanesiz sıfırdan kodlanan manuel AES-128
+├── CryptoBenchmarkAndVerify.java           # Manuel vs. kütüphaneli AES doğrulaması ve 10 ölçüm ortalaması
+├── PlainRelayTest.java                     # Güvensiz mod otomatik yönlendirme testi
+├── SecureRelayTest.java                    # 4 anahtar yöntemiyle güvenli mod otomatik testi
+├── Kriptoloji_Guvenli_Haberlesme_Raporu.pdf # 6–10 sayfalık teknik proje raporu
+├── wireshark/                              # Sunucu ve istemci Wireshark (.pcapng) paket kayıtları
 │   ├── sunucu_guvensiz.pcapng
 │   ├── sunucu_guvenli_rsa.pcapng
 │   ├── istemci_guvensiz.pcapng
@@ -48,7 +49,7 @@ Kriptoloji-Guvenli-Haberlesme/
 | Üye | Öğrenci No | Sorumluluk Alanı | Ana Dosyalar |
 | :--- | :---: | :--- | :--- |
 | **Esra Karaca** | 445849 | Sunucu + Protokol + Güvenli Yönlendirme + Sunucu Wireshark | `Protocol.java`, `ServerCrypto.java`, `Server.java`, `SecureRelayTest.java`, `wireshark/sunucu_*.pcapng` |
-| **Sudenaz Koçak** | 445900 | Masaüstü İstemci Arayüzü (Swing GUI) + Metin/PDF Gönderimi + İstemci Wireshark | `Client.java`, `ClientGUI.java`, `PlainRelayTest.java`, `wireshark/istemci_*.pcapng` |
+| **Sudenaz Koçak** | 445900 | Masaüstü İstemci Arayüzü (Swing GUI) + Metin/PDF Gönderimi + İstemci-1 Wireshark | `Client.java`, `ClientGUI.java`, `PlainRelayTest.java`, `wireshark/istemci_*.pcapng` |
 | **Zülal Çakır** | 445871 | Anahtar Dağıtım Yöntemleri + Manuel AES-128 + Benchmark + İstemci-2 Wireshark | `AES.java`, `KeyExchange.java`, `CryptoBenchmarkAndVerify.java`, `wireshark/istemci2_*.pcapng` |
 
 *(Teknik PDF raporu ve paket analizleri grupça ortak olarak hazırlanmıştır.)*
@@ -66,7 +67,7 @@ Kriptoloji-Guvenli-Haberlesme/
 | Bilgisayar | Çalıştırılan Program | Görevi |
 | :--- | :--- | :--- |
 | **Bilgisayar 1 (Sunucu)** | `java Server` | TCP `5000` portunu dinler, anahtar değişimini ve mesaj/PDF yönlendirmesini yapar, gelen PDF'leri `sunucu_dosyalar/` klasörüne ve oturum ölçümlerini `olcum_loglari.csv` dosyasına kaydeder. |
-| **Bilgisayar 2 (veya 2 & 3 — İstemciler)** | `java ClientGUI` veya `java Client` (2 ayrı oturum) | Sunucu bilgisayarının yerel ağ / VPN IPv4 adresine ve `5000` portuna bağlanarak metin ve PDF gönderir/alır. |
+| **Bilgisayar 2 ve 3 (İstemciler)** | `java ClientGUI` veya `java Client` | Sunucu bilgisayarının yerel ağ / VPN IPv4 adresine ve `5000` portuna bağlanarak metin ve PDF gönderir/alır. |
 
 *(Tek bilgisayarda yerel test yapılırken sunucu adresi olarak `127.0.0.1` kullanılır.)*
 
@@ -92,7 +93,7 @@ java Server
 ```
 Sunucu `5000` portunda 2 istemci beklemeye başlar. Birden fazla ağ bağdaştırıcısı (ör. VirtualBox sanal ağı) varsa istemcilere `ipconfig` çıktısındaki aktif **Wi-Fi** veya **Radmin VPN** IPv4 adresi verilmelidir.
 
-### 4. Bilgisayar 2'de İstemcileri Başlatma
+### 4. İstemcileri Başlatma
 Masaüstü arayüzü ile bağlanmak için iki ayrı pencerede (veya iki ayrı istemci bilgisayarında) şu komutu çalıştırın:
 ```bash
 java ClientGUI
